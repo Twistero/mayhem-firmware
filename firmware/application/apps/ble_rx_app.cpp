@@ -734,124 +734,40 @@ void BLERxView::on_save_file(const std::string value) {
 }
 
 bool BLERxView::saveFile(const std::filesystem::path& path) {
-    // Check to see if file was previously saved.
-    bool file_existed = file_exists(path);
-
-    // Attempt to open, if it can't be opened. Create new.
-    auto src = std::make_unique<File>();
-    auto error = src->open(path, false, true);
-
-    if (error) {
+    // Save the whole current scan as a BLE TX packet file: one packet per line
+    // in "MAC DATA TYPE COUNT" form, so it can be replayed from
+    // BLE TX > Open file (use Loop to cycle through every device).
+    // The file is overwritten; BLE TX loads at most 32 packets.
+    File f;
+    auto error = f.create(path);
+    if (error)
         return BLE_RX_LIST_SAVE_ERROR;
-    }
 
+    uint32_t written = 0;
     for (const auto& entry : recent) {
-        tempList.emplace_back(entry);
+        if (written >= 32)
+            break;
+
+        std::string dataStr = entry.dataString;
+        // Skip empty payloads and anything over the 31-byte (62 hex) limit.
+        if (dataStr.empty() || dataStr.length() > 62)
+            continue;
+
+        std::string macStr = to_string_mac_address(entry.packetData.macAddress, 6, true);
+
+        std::string typeStr = pdu_type_to_string(entry.pduType);
+        if (typeStr == "RESERVED" || typeStr == "UNKNOWN")
+            typeStr = "ADV_IND";
+
+        std::string line = macStr + ' ' + dataStr + ' ' + typeStr + " 1";
+        if (written != 0)
+            f.write("\n", 1);
+        f.write(line.c_str(), line.length());
+        written++;
     }
 
-    if (!file_existed) {
-        src->write_line(headerStr.c_str());
-
-        auto it = tempList.begin();
-
-        while (it != tempList.end()) {
-            BleRecentEntry entry = (BleRecentEntry)*it;
-            src->write_line(build_line_str(entry).c_str());
-            it++;
-        }
-    } else {
-        // Check file for macAddressStr before adding.
-        char currentLine[maxLineLength];
-        uint64_t startPos = headerStr.length();
-        uint64_t bytesRead = 0;
-        uint64_t bytePos = 0;
-
-        File::Size currentSize = src->size();
-
-        auto dst = std::make_unique<File>();
-        const std::filesystem::path tempFilePath = path + "~";
-        auto error = dst->open(tempFilePath, false, true);
-
-        if (error) {
-            return BLE_RX_LIST_SAVE_ERROR;
-        }
-
-        dst->write_line(headerStr.c_str());
-
-        src->seek(startPos);
-
-        // Look for ones found and rewrite.
-        do {
-            memset(currentLine, 0, maxLineLength);
-
-            bytesRead = readUntil(*src, currentLine, currentSize, '\n');
-
-            if (!bytesRead) {
-                break;
-            }
-
-            bytePos += bytesRead;
-
-            std::string lineStr = "";
-            std::string macAddressStr = "";
-            BleRecentEntry foundEntry;
-
-            char* token;
-            token = strtok(currentLine, ",");
-
-            while (token != NULL) {
-                auto it = tempList.begin();
-
-                while (it != tempList.end()) {
-                    BleRecentEntry& entry = reinterpret_cast<BleRecentEntry&>(*it);
-
-                    macAddressStr = to_string_mac_address(entry.packetData.macAddress, 6, false);
-
-                    if (strstr(token, macAddressStr.c_str()) != NULL) {
-                        entry.entryFound = true;
-                        foundEntry = entry;
-                        break;
-                    }
-
-                    it++;
-                }
-
-                if (foundEntry.entryFound) {
-                    break;
-                }
-
-                token = strtok(NULL, ",");
-            }
-
-            if (foundEntry.entryFound) {
-                dst->write_line(build_line_str(foundEntry).c_str());
-            }
-
-        } while (bytePos <= currentSize);
-
-        // Write the ones not found.
-        auto it = tempList.begin();
-
-        while (it != tempList.end()) {
-            BleRecentEntry entry = (BleRecentEntry)*it;
-
-            if (!entry.entryFound) {
-                dst->write_line(build_line_str(entry).c_str());
-            }
-
-            it++;
-        }
-
-        // Close files before renaming/deleting.
-        src.reset();
-        dst.reset();
-
-        // Delete original and overwrite with temp file.
-        delete_file(path);
-        rename_file(tempFilePath, path);
-    }
-
-    tempList.clear();
+    if (written == 0)
+        return BLE_RX_LIST_SAVE_ERROR;
 
     return BLE_RX_NO_ERROR;
 }

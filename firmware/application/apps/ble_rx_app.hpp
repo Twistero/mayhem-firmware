@@ -157,7 +157,9 @@ class BleRecentEntryDetailView : public View {
     void on_save_file(const std::string value, BLETxPacket packetToSave);
     bool saveFile(const std::filesystem::path& path, BLETxPacket packetToSave);
     std::string packetFileBuffer{};
-    std::filesystem::path packet_save_path{blerx_dir / u"Lists/????.csv"};
+    // Save single captured packets into BLETX as .TXT so the BLE TX app's
+    // "Open file" dialog (which filters .TXT) lists them directly.
+    std::filesystem::path packet_save_path{bletx_dir / u"????.TXT"};
 
     static constexpr uint8_t total_data_lines{5};
 

@@ -149,6 +149,36 @@ PKT_TYPE get_pkt_type_from_string(const std::string& type_str) {
     return PKT_TYPE_INVALID_TYPE;
 }
 
+// Inverse of get_pkt_type_from_string: used when saving a packet file so the
+// type field round-trips and BLE TX can reload the file it just wrote.
+std::string pkt_type_to_string(PKT_TYPE type) {
+    switch (type) {
+        case PKT_TYPE_RAW:
+            return "RAW";
+        case PKT_TYPE_DISCOVERY:
+            return "DISCOVERY";
+        case PKT_TYPE_IBEACON:
+            return "IBEACON";
+        case PKT_TYPE_ADV_IND:
+            return "ADV_IND";
+        case PKT_TYPE_ADV_DIRECT_IND:
+            return "ADV_DIRECT_IND";
+        case PKT_TYPE_ADV_NONCONN_IND:
+            return "ADV_NONCONN_IND";
+        case PKT_TYPE_ADV_SCAN_IND:
+            return "ADV_SCAN_IND";
+        case PKT_TYPE_SCAN_REQ:
+            return "SCAN_REQ";
+        case PKT_TYPE_SCAN_RSP:
+            return "SCAN_RSP";
+        case PKT_TYPE_CONNECT_REQ:
+            return "CONNECT_REQ";
+        default:
+            // Unknown/invalid: fall back to a type BLE TX accepts.
+            return "ADV_IND";
+    }
+}
+
 void BLETxView::focus() {
     button_open.focus();
 }
@@ -172,7 +202,14 @@ bool BLETxView::saveFile(const std::filesystem::path& path) {
         std::string advertisementDataStr = packets[i].advertisementData;
         std::string packetCountStr = packets[i].packetCount;
 
-        std::string packetString = macAddressStr + ' ' + advertisementDataStr + ' ' + packetCountStr;
+        // Keep the original token when the packet came from a file; otherwise
+        // derive it from the parsed type. The type field is required by the
+        // loader, so a saved file without it fails with "File read error".
+        std::string packetTypeStr = packets[i].packetType;
+        if (packetTypeStr.empty())
+            packetTypeStr = pkt_type_to_string(packets[i].pduType);
+
+        std::string packetString = macAddressStr + ' ' + advertisementDataStr + ' ' + packetTypeStr + ' ' + packetCountStr;
 
         // Are we on the last line?
         if (i != num_packets - 1) {

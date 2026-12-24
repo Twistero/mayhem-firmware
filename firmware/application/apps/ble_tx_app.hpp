@@ -101,6 +101,9 @@ struct BLETxPacket {
     PKT_TYPE pduType;
 };
 
+PKT_TYPE get_pkt_type_from_string(const std::string& type_str);
+std::string pkt_type_to_string(PKT_TYPE type);
+
 class BLETxView : public View {
    public:
     BLETxView(NavigationView& nav);

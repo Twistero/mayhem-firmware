@@ -289,7 +289,12 @@ bool BleRecentEntryDetailView::saveFile(const std::filesystem::path& path, BLETx
     std::string advertisementDataStr = packetToSave.advertisementData;
     std::string packetCountStr = packetToSave.packetCount;
 
-    std::string packetString = macAddressStr + ' ' + advertisementDataStr + ' ' + packetCountStr;
+    // The type field is mandatory for BLE TX; build_packet fills it in.
+    std::string packetTypeStr = packetToSave.packetType;
+    if (packetTypeStr.empty())
+        packetTypeStr = "ADV_IND";
+
+    std::string packetString = macAddressStr + ' ' + advertisementDataStr + ' ' + packetTypeStr + ' ' + packetCountStr;
 
     f.write(packetString.c_str(), packetString.length());
 
@@ -442,6 +447,41 @@ BLETxPacket BleRecentEntryDetailView::build_packet(BleRecentEntry entry_) {
     strncpy(bleTxPacket.advertisementData, entry_.dataString.c_str(), entry_.packetData.dataLen * 2);
     strncpy(bleTxPacket.packetCount, "10", 3);
     bleTxPacket.packet_count = 10;
+
+    // Carry the received PDU type over to the TX packet, both as the enum used
+    // by the direct "Send" path and as the token written by Save. BLE TX needs
+    // the type; without it the saved file fails to load. Types the TX loader
+    // does not accept (reserved/unknown) fall back to ADV_IND.
+    PKT_TYPE txType;
+    switch (entry_.pduType) {
+        case ADV_IND:
+            txType = PKT_TYPE_ADV_IND;
+            break;
+        case ADV_DIRECT_IND:
+            txType = PKT_TYPE_ADV_DIRECT_IND;
+            break;
+        case ADV_NONCONN_IND:
+            txType = PKT_TYPE_ADV_NONCONN_IND;
+            break;
+        case ADV_SCAN_IND:
+            txType = PKT_TYPE_ADV_SCAN_IND;
+            break;
+        case SCAN_REQ:
+            txType = PKT_TYPE_SCAN_REQ;
+            break;
+        case SCAN_RSP:
+            txType = PKT_TYPE_SCAN_RSP;
+            break;
+        case CONNECT_REQ:
+            txType = PKT_TYPE_CONNECT_REQ;
+            break;
+        default:
+            txType = PKT_TYPE_ADV_IND;
+            break;
+    }
+    bleTxPacket.pduType = txType;
+    std::string txTypeStr = pkt_type_to_string(txType);
+    strncpy(bleTxPacket.packetType, txTypeStr.c_str(), sizeof(bleTxPacket.packetType) - 1);
 
     return bleTxPacket;
 }

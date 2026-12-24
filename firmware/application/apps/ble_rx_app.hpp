@@ -297,7 +297,8 @@ class BLERxView : public View {
 
     std::filesystem::path find_packet_path{blerx_dir / u"Find/????.TXT"};
     std::filesystem::path log_packets_path{blerx_dir / u"Logs/????.TXT"};
-    std::filesystem::path packet_save_path{blerx_dir / u"Lists/????.csv"};
+    // "Save" on the list screen now writes a BLE TX packet file (whole scan).
+    std::filesystem::path packet_save_path{bletx_dir / u"????.TXT"};
 
     static constexpr auto header_height = 12 * 8;
     static constexpr auto switch_button_height = 3 * 16;
